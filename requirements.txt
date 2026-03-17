@@ -1,0 +1,18 @@
+# ─── Core Web Framework ────────────────────────────────────────────────────────
+flask>=3.0.0
+flask-cors>=4.0.0
+werkzeug>=3.0.0
+gunicorn>=21.2.0          # production WSGI server
+
+# ─── Image Processing ──────────────────────────────────────────────────────────
+Pillow>=10.3.0             # PIL – image I/O & basic processing
+numpy>=1.26.0              # Array operations
+opencv-python>=4.9.0.80   # Text removal, B&W styles, colorization DNN
+rembg>=2.0.57              # Background removal (U2Net neural network)
+onnxruntime>=1.17.0        # Required by rembg for model inference
+
+# ─── Optional: Faster background removal on GPU ────────────────────────────────
+# onnxruntime-gpu>=1.17.0  # Uncomment if you have an NVIDIA GPU
+
+# ─── Utilities ────────────────────────────────────────────────────────────────
+python-dotenv>=1.0.0       # Environment variable management

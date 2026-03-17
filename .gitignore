@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+venv/
+.env
+*.egg-info/
+
+# Models (large binary files — download separately)
+backend/models/*.caffemodel
+backend/models/*.prototxt
+backend/models/*.npy
+
+# Database
+database/db.sqlite
+
+# Uploads (user content)
+backend/uploads/
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# rembg cache
+.u2net/

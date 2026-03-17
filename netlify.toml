@@ -1,0 +1,18 @@
+# netlify.toml — Deploy frontend to Netlify (free tier)
+
+[build]
+  base    = "frontend"
+  publish = "frontend"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options        = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy        = "strict-origin-when-cross-origin"
+
+# Allow CORS for local development
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"

@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PixelForge AI — Free Image Processing Tools</title>
+  <meta name="description" content="Free AI-powered image tools: background removal, text removal, B&W conversion, and colorization. 100% open source." />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            accent:  { DEFAULT: '#6ee7b7', dark: '#34d399' },
+            surface: { DEFAULT: '#0f172a', card: '#1e293b', border: '#334155' },
+          },
+          fontFamily: {
+            sans:  ['DM Sans', 'system-ui', 'sans-serif'],
+            mono:  ['JetBrains Mono', 'monospace'],
+            display: ['Syne', 'sans-serif'],
+          },
+          animation: {
+            'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'fade-in':    'fadeIn 0.5s ease forwards',
+            'slide-up':   'slideUp 0.4s ease forwards',
+          },
+          keyframes: {
+            fadeIn:  { from: { opacity: '0' }, to: { opacity: '1' } },
+            slideUp: { from: { opacity: '0', transform: 'translateY(20px)' }, to: { opacity: '1', transform: 'translateY(0)' } },
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ── Base ── */
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { font-family: 'DM Sans', system-ui, sans-serif; }
+
+    /* ── Custom scrollbar ── */
+    ::-webkit-scrollbar       { width: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+
+    /* ── Animated gradient background ── */
+    .mesh-bg {
+      background: radial-gradient(ellipse at 20% 50%, rgba(110,231,183,0.08) 0%, transparent 50%),
+                  radial-gradient(ellipse at 80% 20%, rgba(99,102,241,0.08) 0%, transparent 50%),
+                  radial-gradient(ellipse at 50% 80%, rgba(245,158,11,0.05) 0%, transparent 50%),
+                  #0f172a;
+    }
+
+    /* ── Drop zone ── */
+    .drop-zone { transition: all 0.3s ease; }
+    .drop-zone.drag-over {
+      border-color: #6ee7b7 !important;
+      background: rgba(110,231,183,0.06) !important;
+      transform: scale(1.01);
+    }
+
+    /* ── Tool card ── */
+    .tool-card { transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+    .tool-card:hover  { transform: translateY(-3px); }
+    .tool-card.active {
+      border-color: #6ee7b7 !important;
+      background: rgba(110,231,183,0.08) !important;
+      box-shadow: 0 0 0 1px #6ee7b7, 0 4px 20px rgba(110,231,183,0.15);
+    }
+
+    /* ── Comparison slider ── */
+    .comparison-container { position: relative; overflow: hidden; user-select: none; }
+    .comparison-after     { position: absolute; inset: 0; overflow: hidden; }
+    .comparison-handle {
+      position: absolute; top: 0; bottom: 0;
+      width: 2px; background: #6ee7b7;
+      cursor: ew-resize; z-index: 10;
+    }
+    .comparison-handle::after {
+      content: '⟺';
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      background: #6ee7b7; color: #0f172a;
+      width: 36px; height: 36px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 700; box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+    }
+
+    /* ── Spinner ── */
+    .spinner { animation: spin 0.9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Toast ── */
+    .toast {
+      transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+      transform: translateX(120%);
+    }
+    .toast.show { transform: translateX(0); }
+
+    /* ── Progress bar ── */
+    .progress-bar { transition: width 0.4s ease; }
+
+    /* ── Glow btn ── */
+    .btn-glow {
+      position: relative; overflow: hidden;
+      transition: all 0.3s ease;
+    }
+    .btn-glow::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+      opacity: 0; transition: opacity 0.3s;
+    }
+    .btn-glow:hover::before { opacity: 1; }
+    .btn-glow:hover { box-shadow: 0 4px 20px rgba(110,231,183,0.3); }
+
+    /* ── History item ── */
+    .history-item { animation: slideUp 0.4s ease forwards; }
+
+    /* ── Dark/light toggle ── */
+    .theme-icon-sun  { display: none; }
+    .theme-icon-moon { display: block; }
+    html:not(.dark) .theme-icon-sun  { display: block; }
+    html:not(.dark) .theme-icon-moon { display: none; }
+
+    /* Light mode overrides */
+    html:not(.dark) body  { background: #f8fafc; color: #0f172a; }
+    html:not(.dark) .mesh-bg {
+      background: radial-gradient(ellipse at 20% 50%, rgba(110,231,183,0.12) 0%, transparent 50%),
+                  radial-gradient(ellipse at 80% 20%, rgba(99,102,241,0.10) 0%, transparent 50%),
+                  #f1f5f9;
+    }
+
+    /* ── Responsive image ── */
+    .img-preview { max-height: 380px; object-fit: contain; }
+  </style>
+</head>
+
+<body class="dark:bg-slate-900 dark:text-slate-100 bg-slate-100 text-slate-900 min-h-screen mesh-bg">
+
+  <!-- ═══════════════════════════════════════════════════════════ NAVBAR ═══ -->
+  <nav class="sticky top-0 z-50 border-b border-slate-800/60 dark:bg-slate-900/80 bg-white/80 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between h-16">
+      <!-- Logo -->
+      <a href="#" class="flex items-center gap-2 group">
+        <div class="w-8 h-8 rounded-lg bg-emerald-400/20 border border-emerald-400/40 flex items-center justify-center group-hover:bg-emerald-400/30 transition-colors">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <span class="font-display font-700 text-lg dark:text-white text-slate-900" style="font-family:'Syne',sans-serif; font-weight:700">
+          Pixel<span class="text-emerald-400">Forge</span>
+        </span>
+        <span class="hidden sm:inline text-xs font-mono dark:text-slate-500 text-slate-400 ml-1">AI</span>
+      </a>
+
+      <!-- Nav links -->
+      <div class="hidden md:flex items-center gap-6 text-sm dark:text-slate-400 text-slate-600">
+        <a href="#tools"   class="hover:text-emerald-400 transition-colors">Tools</a>
+        <a href="#history" class="hover:text-emerald-400 transition-colors">History</a>
+        <a href="#about"   class="hover:text-emerald-400 transition-colors">About</a>
+      </div>
+
+      <!-- Right controls -->
+      <div class="flex items-center gap-3">
+        <!-- Theme toggle -->
+        <button id="themeToggle" title="Toggle dark/light mode"
+          class="w-9 h-9 rounded-lg dark:bg-slate-800 bg-slate-200 flex items-center justify-center hover:bg-slate-700 transition-colors">
+          <svg class="theme-icon-moon w-4 h-4 dark:text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+          </svg>
+          <svg class="theme-icon-sun w-4 h-4 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+          </svg>
+        </button>
+
+        <!-- Auth buttons -->
+        <div id="authButtons" class="flex items-center gap-2">
+          <button onclick="openModal('loginModal')"
+            class="text-sm px-3 py-1.5 rounded-lg dark:text-slate-300 text-slate-600 dark:hover:bg-slate-800 hover:bg-slate-200 transition-colors">
+            Sign In
+          </button>
+          <button onclick="openModal('registerModal')"
+            class="text-sm px-4 py-1.5 rounded-lg bg-emerald-400 text-slate-900 font-medium hover:bg-emerald-300 transition-colors btn-glow">
+            Sign Up
+          </button>
+        </div>
+        <div id="userInfo" class="hidden items-center gap-2">
+          <span id="userDisplay" class="text-sm dark:text-slate-300 text-slate-600 font-mono"></span>
+          <button onclick="logout()"
+            class="text-sm px-3 py-1.5 rounded-lg dark:text-slate-400 text-slate-500 dark:hover:bg-slate-800 hover:bg-slate-200 transition-colors">
+            Logout
+          </button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ═══════════════════════════════════════════════════════════ HERO ═══════ -->
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 pt-16 pb-8 text-center">
+    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono dark:bg-slate-800 bg-slate-200 dark:text-emerald-400 text-emerald-600 border dark:border-slate-700 border-slate-300 mb-6">
+      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+      100% Free · Open Source · No API Keys
+    </div>
+
+    <h1 class="text-4xl sm:text-5xl md:text-6xl font-display font-extrabold mb-4 leading-tight"
+        style="font-family:'Syne',sans-serif">
+      AI Image Tools,
+      <span class="text-emerald-400 relative">
+        Zero Cost
+        <svg class="absolute -bottom-2 left-0 w-full" height="6" viewBox="0 0 200 6" preserveAspectRatio="none">
+          <path d="M0 3 Q50 0 100 3 Q150 6 200 3" stroke="#6ee7b7" stroke-width="2" fill="none" opacity="0.5"/>
+        </svg>
+      </span>
+    </h1>
+
+    <p class="text-lg dark:text-slate-400 text-slate-600 max-w-xl mx-auto mb-8">
+      Remove backgrounds, erase text, convert to B&W, and colorize old photos —
+      all powered by open-source AI running on your own server.
+    </p>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════════ MAIN CONTENT ═══ -->
+  <main id="tools" class="max-w-7xl mx-auto px-4 sm:px-6 pb-16">
+
+    <div class="grid lg:grid-cols-5 gap-6">
+
+      <!-- ── LEFT: Controls panel ─────────────────────────────────────────── -->
+      <div class="lg:col-span-2 space-y-5">
+
+        <!-- Upload zone -->
+        <div class="dark:bg-slate-800/60 bg-white rounded-2xl border dark:border-slate-700 border-slate-200 p-5 shadow-sm">
+          <h2 class="text-sm font-semibold uppercase tracking-widest dark:text-slate-400 text-slate-500 mb-4">Upload Image</h2>
+
+          <div id="dropZone" class="drop-zone border-2 border-dashed dark:border-slate-600 border-slate-300 rounded-xl p-8 text-center cursor-pointer hover:border-emerald-400/50 transition-all relative"
+               onclick="document.getElementById('fileInput').click()"
+               ondragover="handleDragOver(event)"
+               ondragleave="handleDragLeave(event)"
+               ondrop="handleDrop(event)">
+            <input type="file" id="fileInput" class="hidden" accept="image/*" onchange="handleFileSelect(event)" />
+
+            <div id="uploadPrompt">
+              <div class="w-14 h-14 rounded-2xl dark:bg-slate-700 bg-slate-100 flex items-center justify-center mx-auto mb-3">
+                <svg class="w-7 h-7 dark:text-slate-400 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                    d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                </svg>
+              </div>
+              <p class="dark:text-slate-300 text-slate-700 font-medium mb-1">Drop image here</p>
+              <p class="text-sm dark:text-slate-500 text-slate-400">or click to browse</p>
+              <p class="text-xs dark:text-slate-600 text-slate-400 mt-2">PNG, JPG, WEBP, BMP · Max 16 MB</p>
+            </div>
+
+            <!-- Preview thumbnail inside drop zone -->
+            <div id="uploadPreview" class="hidden">
+              <img id="thumbImg" class="mx-auto rounded-lg max-h-36 object-contain mb-2" src="" alt="preview" />
+              <p id="thumbName" class="text-xs font-mono dark:text-slate-400 text-slate-500 truncate"></p>
+              <p id="thumbInfo" class="text-xs dark:text-slate-500 text-slate-400 mt-0.5"></p>
+              <button onclick="event.stopPropagation(); clearImage()"
+                class="mt-2 text-xs text-red-400 hover:text-red-300 transition-colors">✕ Remove</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tool selection -->
+        <div class="dark:bg-slate-800/60 bg-white rounded-2xl border dark:border-slate-700 border-slate-200 p-5 shadow-sm">
+          <h2 class="text-sm font-semibold uppercase tracking-widest dark:text-slate-400 text-slate-500 mb-4">Select Tool</h2>
+
+          <div class="grid grid-cols-2 gap-3" id="toolGrid">
+            <!-- Tool cards generated by JS -->
+          </div>
+
+          <!-- Sub-options (contextual) -->
+          <div id="subOptions" class="hidden mt-4 space-y-3">
+            <!-- BW styles -->
+            <div id="bwOptions" class="hidden">
+              <label class="text-xs dark:text-slate-400 text-slate-500 uppercase tracking-wide mb-2 block">B&W Style</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button onclick="setBWStyle('standard')"     data-style="standard"      class="bw-style-btn text-xs py-1.5 px-2 rounded-lg dark:bg-slate-700 bg-slate-100 dark:text-slate-300 text-slate-600 border dark:border-slate-600 border-slate-200">Standard</button>
+                <button onclick="setBWStyle('high-contrast')" data-style="high-contrast" class="bw-style-btn text-xs py-1.5 px-2 rounded-lg dark:bg-slate-700 bg-slate-100 dark:text-slate-300 text-slate-600 border dark:border-slate-600 border-slate-200">Hi-Contrast</button>
+                <button onclick="setBWStyle('soft')"         data-style="soft"          class="bw-style-btn text-xs py-1.5 px-2 rounded-lg dark:bg-slate-700 bg-slate-100 dark:text-slate-300 text-slate-600 border dark:border-slate-600 border-slate-200">Soft</button>
+                <button onclick="setBWStyle('sepia')"        data-style="sepia"         class="bw-style-btn text-xs py-1.5 px-2 rounded-lg dark:bg-slate-700 bg-slate-100 dark:text-slate-300 text-slate-600 border dark:border-slate-600 border-slate-200">Sepia</button>
+                <button onclick="setBWStyle('infrared')"     data-style="infrared"      class="bw-style-btn text-xs py-1.5 px-2 rounded-lg dark:bg-slate-700 bg-slate-100 dark:text-slate-300 text-slate-600 border dark:border-slate-600 border-slate-200">Infrared</button>
+              </div>
+            </div>
+
+            <!-- Text removal methods -->
+            <div id="textOptions" class="hidden">
+              <label class="text-xs dark:text-slate-400 text-slate-500 uppercase tracking-wide mb-2 block">Inpainting Method</label>
+              <div class="flex gap-2">
+                <button onclick="setTextMethod('telea')" data-method="telea" class="text-method-btn flex-1 text-xs py-1.5 rounded-lg dark:bg-slate-700 bg-slate-100 dark:text-slate-300 text-slate-600 border dark:border-slate-600 border-slate-200">TELEA (Fast)</button>
+                <button onclick="setTextMethod('ns')"    data-method="ns"    class="text-method-btn flex-1 text-xs py-1.5 rounded-lg dark:bg-slate-700 bg-slate-100 dark:text-slate-300 text-slate-600 border dark:border-slate-600 border-slate-200">Navier-Stokes</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Process button -->
+        <button id="processBtn"
+          onclick="processImage()"
+          disabled
+          class="w-full py-3.5 rounded-xl bg-emerald-400 text-slate-900 font-semibold disabled:opacity-40 disabled:cursor-not-allowed hover:bg-emerald-300 active:scale-95 transition-all btn-glow flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+          </svg>
+          Process Image
+        </button>
+
+        <!-- Backend URL config -->
+        <div class="dark:bg-slate-800/60 bg-white rounded-2xl border dark:border-slate-700 border-slate-200 p-4 shadow-sm">
+          <label class="text-xs font-semibold uppercase tracking-widest dark:text-slate-400 text-slate-500 mb-2 block">Backend URL</label>
+          <input id="backendUrl" type="url" value="http://localhost:5000"
+            class="w-full px-3 py-2 rounded-lg text-sm font-mono dark:bg-slate-700 bg-slate-100 dark:border-slate-600 border-slate-300 border dark:text-slate-200 text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+            placeholder="http://localhost:5000" />
+          <button onclick="checkHealth()"
+            class="mt-2 text-xs text-emerald-400 hover:text-emerald-300 transition-colors flex items-center gap-1">
+            <span id="healthDot" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+            Test connection
+          </button>
+        </div>
+      </div>
+
+      <!-- ── RIGHT: Preview + Results ──────────────────────────────────────── -->
+      <div class="lg:col-span-3 space-y-5">
+
+        <!-- Processing state -->
+        <div id="processingPanel" class="hidden dark:bg-slate-800/60 bg-white rounded-2xl border dark:border-slate-700 border-slate-200 p-8 shadow-sm text-center">
+          <div class="flex flex-col items-center gap-4">
+            <div class="relative w-16 h-16">
+              <div class="absolute inset-0 rounded-full border-2 dark:border-slate-700 border-slate-200"></div>
+              <div class="absolute inset-0 rounded-full border-2 border-transparent border-t-emerald-400 spinner"></div>
+              <div class="absolute inset-2 rounded-full border-2 border-transparent border-t-emerald-300/50 spinner" style="animation-duration:1.4s;animation-direction:reverse"></div>
+            </div>
+            <div>
+              <p id="processingLabel" class="font-semibold dark:text-slate-200 text-slate-700">Processing image…</p>
+              <p class="text-sm dark:text-slate-500 text-slate-400 mt-1">This may take a few seconds</p>
+            </div>
+            <!-- Progress bar -->
+            <div class="w-full max-w-xs h-1.5 dark:bg-slate-700 bg-slate-200 rounded-full overflow-hidden">
+              <div id="progressBar" class="progress-bar h-full bg-emerald-400 rounded-full" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Placeholder / empty state -->
+        <div id="emptyState" class="dark:bg-slate-800/60 bg-white rounded-2xl border dark:border-slate-700 border-slate-200 p-12 shadow-sm text-center">
+          <div class="w-20 h-20 rounded-3xl dark:bg-slate-700 bg-slate-100 flex items-center justify-center mx-auto mb-4">
+            <svg class="w-10 h-10 dark:text-slate-600 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+            </svg>
+          </div>
+          <p class="dark:text-slate-400 text-slate-500 mb-1">No image processed yet</p>
+          <p class="text-sm dark:text-slate-600 text-slate-400">Upload an image and select a tool to get started</p>
+        </div>
+
+        <!-- Result panel -->
+        <div id="resultPanel" class="hidden dark:bg-slate-800/60 bg-white rounded-2xl border dark:border-slate-700 border-slate-200 overflow-hidden shadow-sm animate-fade-in">
+
+          <!-- Tabs -->
+          <div class="flex border-b dark:border-slate-700 border-slate-200">
+            <button id="tabCompare"    onclick="setTab('compare')"  class="tab-btn px-5 py-3 text-sm font-medium border-b-2 transition-colors border-emerald-400 text-emerald-400">Compare</button>
+            <button id="tabBefore"     onclick="setTab('before')"   class="tab-btn px-5 py-3 text-sm font-medium border-b-2 transition-colors dark:border-transparent border-transparent dark:text-slate-400 text-slate-500">Before</button>
+            <button id="tabAfter"      onclick="setTab('after')"    class="tab-btn px-5 py-3 text-sm font-medium border-b-2 transition-colors dark:border-transparent border-transparent dark:text-slate-400 text-slate-500">After</button>
+          </div>
+
+          <!-- Comparison view -->
+          <div id="viewCompare" class="p-4">
+            <div id="comparisonContainer" class="comparison-container rounded-xl overflow-hidden select-none"
+                 style="background: repeating-conic-gradient(#1e293b 0% 25%, #0f172a 0% 50%) 0 0 / 16px 16px;">
+              <img id="compBefore" class="img-preview w-full" src="" alt="before" />
+              <div class="comparison-after" id="compAfterDiv" style="clip-path: inset(0 50% 0 0);">
+                <img id="compAfter"  class="img-preview w-full" src="" alt="after" style="min-width:100%" />
+              </div>
+              <div class="comparison-handle" id="compHandle" style="left:50%">
+                <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#6ee7b7;color:#0f172a;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 2px 12px rgba(0,0,0,0.5)">⟺</div>
+              </div>
+            </div>
+            <p class="text-xs dark:text-slate-500 text-slate-400 text-center mt-2">Drag the handle to compare before/after</p>
+          </div>
+
+          <!-- Single image view -->
+          <div id="viewBefore" class="hidden p-4">
+            <div class="rounded-xl overflow-hidden" style="background: repeating-conic-gradient(#1e293b 0% 25%, #0f172a 0% 50%) 0 0 / 16px 16px;">
+              <img id="viewBeforeImg" class="img-preview w-full mx-auto" src="" alt="original" />
+            </div>
+          </div>
+
+          <div id="viewAfter" class="hidden p-4">
+            <div class="rounded-xl overflow-hidden" style="background: repeating-conic-gradient(#1e293b 0% 25%, #0f172a 0% 50%) 0 0 / 16px 16px;">
+              <img id="viewAfterImg" class="img-preview w-full mx-auto" src="" alt="result" />
+            </div>
+          </div>
+
+          <!-- Result meta + download -->
+          <div class="px-5 pb-5 pt-2 flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <p id="resultToolLabel" class="text-sm font-semibold dark:text-slate-200 text-slate-700"></p>
+              <p id="resultMeta"      class="text-xs font-mono dark:text-slate-500 text-slate-400"></p>
+            </div>
+            <div class="flex gap-2">
+              <button id="copyBtn" onclick="copyResultToClipboard()"
+                class="px-4 py-2 rounded-lg text-sm dark:bg-slate-700 bg-slate-100 dark:text-slate-300 text-slate-700 dark:hover:bg-slate-600 hover:bg-slate-200 transition-colors flex items-center gap-2">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                Copy
+              </button>
+              <button id="downloadBtn" onclick="downloadResult()"
+                class="px-4 py-2 rounded-lg text-sm bg-emerald-400 text-slate-900 font-medium hover:bg-emerald-300 transition-colors btn-glow flex items-center gap-2">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                Download PNG
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stats row -->
+        <div id="statsRow" class="hidden grid grid-cols-3 gap-3">
+          <div class="dark:bg-slate-800/60 bg-white rounded-xl border dark:border-slate-700 border-slate-200 p-4 text-center shadow-sm">
+            <p class="text-2xl font-display font-bold text-emerald-400" id="statTime">–</p>
+            <p class="text-xs dark:text-slate-400 text-slate-500 mt-0.5">Process time</p>
+          </div>
+          <div class="dark:bg-slate-800/60 bg-white rounded-xl border dark:border-slate-700 border-slate-200 p-4 text-center shadow-sm">
+            <p class="text-2xl font-display font-bold text-emerald-400" id="statSize">–</p>
+            <p class="text-xs dark:text-slate-400 text-slate-500 mt-0.5">Output size</p>
+          </div>
+          <div class="dark:bg-slate-800/60 bg-white rounded-xl border dark:border-slate-700 border-slate-200 p-4 text-center shadow-sm">
+            <p class="text-2xl font-display font-bold text-emerald-400" id="statDims">–</p>
+            <p class="text-xs dark:text-slate-400 text-slate-500 mt-0.5">Dimensions</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════ HISTORY GALLERY ═══ -->
+    <section id="history" class="mt-16">
+      <div class="flex items-center justify-between mb-6">
+        <h2 class="text-xl font-display font-bold dark:text-slate-100 text-slate-900" style="font-family:'Syne',sans-serif">
+          Processing History
+        </h2>
+        <button onclick="clearHistory()"
+          class="text-sm dark:text-slate-400 text-slate-500 hover:text-red-400 transition-colors">
+          Clear history
+        </button>
+      </div>
+
+      <div id="historyGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+        <div class="col-span-full text-center py-12 dark:text-slate-600 text-slate-400 text-sm" id="historyEmpty">
+          No history yet. Process an image to see it here.
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════════════════════════ ABOUT ═══════ -->
+    <section id="about" class="mt-16 grid md:grid-cols-2 gap-6">
+      <div class="dark:bg-slate-800/60 bg-white rounded-2xl border dark:border-slate-700 border-slate-200 p-6 shadow-sm">
+        <h3 class="font-display font-bold text-lg mb-3" style="font-family:'Syne',sans-serif">Open Source Stack</h3>
+        <ul class="space-y-2 text-sm dark:text-slate-400 text-slate-600">
+          <li class="flex gap-2"><span class="text-emerald-400 font-mono">→</span> <strong>rembg</strong> — U2Net neural background removal</li>
+          <li class="flex gap-2"><span class="text-emerald-400 font-mono">→</span> <strong>OpenCV</strong> — MSER text detection + TELEA inpainting</li>
+          <li class="flex gap-2"><span class="text-emerald-400 font-mono">→</span> <strong>Pillow</strong> — B&W conversion with 5 style variants</li>
+          <li class="flex gap-2"><span class="text-emerald-400 font-mono">→</span> <strong>Zhang et al. (2016)</strong> — Deep learning image colorization</li>
+          <li class="flex gap-2"><span class="text-emerald-400 font-mono">→</span> <strong>Flask + SQLite</strong> — Lightweight backend & storage</li>
+        </ul>
+      </div>
+      <div class="dark:bg-slate-800/60 bg-white rounded-2xl border dark:border-slate-700 border-slate-200 p-6 shadow-sm">
+        <h3 class="font-display font-bold text-lg mb-3" style="font-family:'Syne',sans-serif">Quick Start</h3>
+        <div class="space-y-2 text-sm font-mono dark:text-slate-400 text-slate-600">
+          <p class="dark:text-slate-300 text-slate-700 font-sans font-medium mb-2">Install & run in 3 steps:</p>
+          <div class="dark:bg-slate-900 bg-slate-100 rounded-lg p-3 text-xs space-y-1.5">
+            <p><span class="text-emerald-400">$</span> pip install -r requirements.txt</p>
+            <p><span class="text-emerald-400">$</span> python backend/app.py</p>
+            <p><span class="text-emerald-400">$</span> open frontend/index.html</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ═══════════════════════════════════════════════════════════ MODALS ═══════ -->
+
+  <!-- Login modal -->
+  <div id="loginModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4"
+       style="background:rgba(0,0,0,0.7);backdrop-filter:blur(4px)">
+    <div class="dark:bg-slate-800 bg-white rounded-2xl border dark:border-slate-700 border-slate-200 w-full max-w-sm p-6 shadow-2xl animate-slide-up">
+      <div class="flex items-center justify-between mb-5">
+        <h2 class="font-display font-bold text-lg" style="font-family:'Syne',sans-serif">Sign In</h2>
+        <button onclick="closeModal('loginModal')" class="dark:text-slate-400 text-slate-500 hover:text-red-400 transition-colors text-xl">✕</button>
+      </div>
+      <form onsubmit="login(event)" class="space-y-4">
+        <div>
+          <label class="text-xs dark:text-slate-400 text-slate-500 uppercase tracking-wide mb-1.5 block">Email</label>
+          <input type="email" id="loginEmail" required
+            class="w-full px-3 py-2.5 rounded-lg text-sm dark:bg-slate-700 bg-slate-100 dark:border-slate-600 border-slate-300 border dark:text-slate-200 text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+            placeholder="you@example.com" />
+        </div>
+        <div>
+          <label class="text-xs dark:text-slate-400 text-slate-500 uppercase tracking-wide mb-1.5 block">Password</label>
+          <input type="password" id="loginPassword" required
+            class="w-full px-3 py-2.5 rounded-lg text-sm dark:bg-slate-700 bg-slate-100 dark:border-slate-600 border-slate-300 border dark:text-slate-200 text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+            placeholder="••••••••" />
+        </div>
+        <button type="submit"
+          class="w-full py-2.5 rounded-xl bg-emerald-400 text-slate-900 font-semibold hover:bg-emerald-300 transition-colors btn-glow">
+          Sign In
+        </button>
+        <p class="text-center text-sm dark:text-slate-400 text-slate-500">
+          No account? <button type="button" onclick="switchModal('loginModal','registerModal')"
+            class="text-emerald-400 hover:underline">Sign up</button>
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <!-- Register modal -->
+  <div id="registerModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4"
+       style="background:rgba(0,0,0,0.7);backdrop-filter:blur(4px)">
+    <div class="dark:bg-slate-800 bg-white rounded-2xl border dark:border-slate-700 border-slate-200 w-full max-w-sm p-6 shadow-2xl animate-slide-up">
+      <div class="flex items-center justify-between mb-5">
+        <h2 class="font-display font-bold text-lg" style="font-family:'Syne',sans-serif">Create Account</h2>
+        <button onclick="closeModal('registerModal')" class="dark:text-slate-400 text-slate-500 hover:text-red-400 transition-colors text-xl">✕</button>
+      </div>
+      <form onsubmit="register(event)" class="space-y-4">
+        <div>
+          <label class="text-xs dark:text-slate-400 text-slate-500 uppercase tracking-wide mb-1.5 block">Username</label>
+          <input type="text" id="regUsername" required
+            class="w-full px-3 py-2.5 rounded-lg text-sm dark:bg-slate-700 bg-slate-100 dark:border-slate-600 border-slate-300 border dark:text-slate-200 text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+            placeholder="cooluser" />
+        </div>
+        <div>
+          <label class="text-xs dark:text-slate-400 text-slate-500 uppercase tracking-wide mb-1.5 block">Email</label>
+          <input type="email" id="regEmail" required
+            class="w-full px-3 py-2.5 rounded-lg text-sm dark:bg-slate-700 bg-slate-100 dark:border-slate-600 border-slate-300 border dark:text-slate-200 text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+            placeholder="you@example.com" />
+        </div>
+        <div>
+          <label class="text-xs dark:text-slate-400 text-slate-500 uppercase tracking-wide mb-1.5 block">Password</label>
+          <input type="password" id="regPassword" required minlength="6"
+            class="w-full px-3 py-2.5 rounded-lg text-sm dark:bg-slate-700 bg-slate-100 dark:border-slate-600 border-slate-300 border dark:text-slate-200 text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+            placeholder="Min 6 characters" />
+        </div>
+        <button type="submit"
+          class="w-full py-2.5 rounded-xl bg-emerald-400 text-slate-900 font-semibold hover:bg-emerald-300 transition-colors btn-glow">
+          Create Account
+        </button>
+        <p class="text-center text-sm dark:text-slate-400 text-slate-500">
+          Have account? <button type="button" onclick="switchModal('registerModal','loginModal')"
+            class="text-emerald-400 hover:underline">Sign in</button>
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════════════════════════════ TOAST ═══════════ -->
+  <div id="toastContainer" class="fixed bottom-6 right-6 z-50 space-y-2 pointer-events-none"></div>
+
+  <!-- ════════════════════════════════════════════════════════ FOOTER ══════════ -->
+  <footer class="border-t dark:border-slate-800 border-slate-200 py-8 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <p class="text-sm dark:text-slate-500 text-slate-400">
+        PixelForge AI — 100% free & open source. No API keys. No payments.
+      </p>
+      <div class="flex gap-4 text-xs dark:text-slate-600 text-slate-400">
+        <span>Flask + rembg + OpenCV</span>
+        <span>·</span>
+        <span>MIT License</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
